@@ -123,7 +123,7 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
                     raise Cancelled()
                 await safe_edit(status, render_status(job))
                 work_dir.mkdir(parents=True, exist_ok=True)
-                async with asyncio.timeout(30 * 60):
+                async with asyncio.timeout(cfg.job_timeout_s):
                     result = await fetch(
                         url, work_dir, cfg, job, lambda: job.cancelled
                     )
@@ -189,6 +189,9 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
                     parts = await split_video(
                         result.path, work_dir / "parts", max_bytes=target, progress=job
                     )
+                    if parts and parts[0] != result.path:
+                        # bo'laklar tayyor — asl faylni o'chirib joy bo'shatamiz
+                        result.path.unlink(missing_ok=True)
                 except DownloadError as exc:
                     await safe_edit(
                         status,
@@ -227,7 +230,12 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
         except DownloadError as exc:
             await safe_edit(status, f"❌ Yuklab bo'lmadi.\n\n<code>{html.escape(str(exc))}</code>")
         except TimeoutError:
-            await safe_edit(status, "❌ Vaqt tugadi (30 daqiqa). Qayta urinib ko'ring.")
+            minutes = cfg.job_timeout_s // 60
+            await safe_edit(
+                status,
+                f"❌ Vaqt tugadi ({minutes} daqiqa). "
+                "`JOB_TIMEOUT_MINUTES` ni oshirib qayta urinib ko'ring.",
+            )
         except Exception:
             log.exception("kutilmagan xato")
             await safe_edit(status, "❌ Kutilmagan xato. Qayta urinib ko'ring.")

@@ -68,6 +68,7 @@ class Config:
     ttl_minutes: int
     split_large_files: bool
     health_port: int | None
+    job_timeout_s: int
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -81,7 +82,7 @@ class Config:
             api_base=_str("TELEGRAM_API_BASE"),
             work_dir=Path(_str("WORK_DIR") or "data/jobs"),
             max_concurrent=max(1, _int("MAX_CONCURRENT", 1)),
-            max_seconds=max(10, _int("MAX_VIDEO_SECONDS", 3600)),
+            max_seconds=max(10, _int("MAX_VIDEO_SECONDS", 14400)),
             max_upload_mb=max(1, _int("MAX_UPLOAD_MB", 50)),
             sniff_seconds=max(10, _int("SNIFF_SECONDS", 35)),
             record_fallback=_bool("ALLOW_RECORD_FALLBACK", True),
@@ -89,4 +90,5 @@ class Config:
             ttl_minutes=max(5, _int("FILE_TTL_MINUTES", 120)),
             split_large_files=_bool("SPLIT_LARGE_FILES", True),
             health_port=_opt_int("PORT"),
+            job_timeout_s=max(60, _int("JOB_TIMEOUT_MINUTES", 180) * 60),
         )

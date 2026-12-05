@@ -59,7 +59,8 @@ Buyruqlar:
 | `TELEGRAM_API_BASE` | Lokal Bot API server manzili (ixtiyoriy) |
 | `WORK_DIR` | Vaqtinchalik fayllar papkasi |
 | `MAX_CONCURRENT` | Bir vaqtda nechta vazifa |
-| `MAX_VIDEO_SECONDS` | Video uzunligi chegarasi |
+| `MAX_VIDEO_SECONDS` | Video uzunligi chegarasi (standart `14400` = 4 soat) |
+| `JOB_TIMEOUT_MINUTES` | Bitta vazifa uchun umumiy vaqt (standart `180` daqiqa) |
 | `MAX_UPLOAD_MB` | Yuboriladigan fayl chegarasi |
 | `SNIFF_SECONDS` | Sahifani kuzatish davomiyligi |
 | `ALLOW_RECORD_FALLBACK` | Real vaqtda yozishni yoqish (1/0) |
@@ -171,7 +172,12 @@ yuklash (test videoni o'zi yaratadi).
 - DRM (Widevine / PlayReady / FairPlay) bilan shifrlangan video **olinmaydi** —
   bunday holatda bot buni aniq xabar qiladi.
 - Faqat obuna bilan ochiladigan yopiq sahifalar o'tmaydi.
-- `MAX_VIDEO_SECONDS` dan uzun videolar yuklanmaydi.
+- `MAX_VIDEO_SECONDS` (standart 4 soat) dan uzun video shu joyda kesiladi —
+  yt-dlp bosqichida esa rad etiladi. To'liq 3 soatlik film uchun bu yetarli.
+- Disk: video avval butun holda yuklanadi, keyin bo'laklanadi, ya'ni fayl
+  hajmi ~2 barobar joy egallaydi. Render'ning vaqtinchalik diski kichik,
+  shuning uchun juda katta (masalan 2 soatlik 4K) filmlar sig'masligi mumkin —
+  bunday holatda kattaroq plan yoki kamroq sifat kerak.
 - Faqat o'zingizga tegishli yoki sayt ruxsat bergan kontentni yuklang;
   mualliflik huquqi va sayt qoidalariga rioya qilish — foydalanuvchi
   zimmasida.

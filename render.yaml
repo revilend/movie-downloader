@@ -15,7 +15,9 @@ services:
       - key: SPLIT_LARGE_FILES
         value: "1"
       - key: MAX_VIDEO_SECONDS
-        value: "3600"
+        value: "14400"
+      - key: JOB_TIMEOUT_MINUTES
+        value: "180"
       - key: MAX_CONCURRENT
         value: "1"
       - key: ALLOW_RECORD_FALLBACK
