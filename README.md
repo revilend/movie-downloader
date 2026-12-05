@@ -64,11 +64,29 @@ Buyruqlar:
 | `SNIFF_SECONDS` | Sahifani kuzatish davomiyligi |
 | `ALLOW_RECORD_FALLBACK` | Real vaqtda yozishni yoqish (1/0) |
 | `ALLOWED_USERS` | Faqat shu Telegram ID lar (bo'sh = hamma) |
+| `SPLIT_LARGE_FILES` | 50 MB dan katta faylni bo'laklab yuborish (1/0) |
+| `PORT` | Health server porti (Render beradi; bo'sh = o'chirilgan) |
 
 ## Katta fayllar (50 MB dan katta)
 
-Oddiy Telegram Bot API 50 MB gacha fayl yuboradi. Kattaroq fayl uchun
-**lokal Bot API server** kerak (u 2 GB gacha qabul qiladi):
+Telegram Bot API bitta fayl uchun 50 MB gacha ruxsat beradi. Bot buni o'zi
+hal qiladi: fayl limitdan katta bo'lsa, videoni **qayta kodlamasdan**
+keyframe'lar bo'ylab mustaqil `.mp4` bo'laklarga bo'lib (har biri ~47 MB),
+har birini alohida video qilib yuboradi — sarlavhasida `1/3`, `2/3` va h.k.
+Bo'laklarni ketma-ket qo'ysangiz, film to'liq chiqadi.
+
+Bo'lish `ffmpeg -f segment -c copy` bilan bajariladi: sifat yo'qolmaydi va
+vaqt deyarli ketmaydi. Bo'lak limitdan katta chiqsa, bot bo'lak vaqtini
+o'zi kichraytirib qayta urinadi. Juda kam keyframe'li fayllarda bo'lishning
+iloji yo'q — bot buni aniq xabar qiladi (u qayta kodlamaydi).
+
+`SPLIT_LARGE_FILES=0` qilsangiz, eski xatti-harakat qaytadi (faqat
+ogohlantirish ko'rsatiladi).
+
+### Muqobil: lokal Bot API server (bitta fayl 2 GB gacha)
+
+Bo'laklab yuborishni xohlamasangiz, **lokal Bot API server** ishlatib,
+limitni 2 GB gacha oshirish mumkin:
 
 ```bash
 git clone https://github.com/tdlib/telegram-bot-api
@@ -87,6 +105,30 @@ MAX_UPLOAD_MB=2000
 ```
 
 `api_id`/`api_hash` ni <https://my.telegram.org> dan olasiz.
+
+## Render'ga joylash
+
+Repo ichida tayyor fayllar bor: `Dockerfile` (Python + ffmpeg + Playwright
+chromium va tizim kutubxonalari) va `render.yaml` (Blueprint).
+
+1. Render → **New → Blueprint**, GitHub reponi (`revilend/movie-downloader`)
+   ulang.
+2. Render `render.yaml` ni o'qiydi va `movie-downloader-bot` nomli
+   **Background Worker** yaratadi (Docker, `starter` plan, frankfurt).
+3. Environment bo'limida `BOT_TOKEN` ni qo'lda kiriting (blueprint da
+   `sync: false`).
+4. **Deploy** → loglarda `Bot ishga tushdi: @...` ko'rinsa, tayyor.
+
+Muhim: bot doimiy ishlaydigan polling jarayoni, shuning uchun Render'da
+**Background Worker** kerak — u `starter` (pullik) planda mavjud. Bepul
+`web service` 15 daqiqa harakatsizlikdan keyin uxlab qoladi va bot javob
+bermaydi.
+
+Bepul web service'da sinab ko'rish uchun: servis turini `web` qiling —
+Render `PORT` ni beradi, bot esa `https://<servis>/health` manzilida
+`{"ok": true}` qaytaradi (`bot/health.py`). Uxlash muammosi baribir qoladi.
+
+Render'da `MAX_UPLOAD_MB=50` qoldiring — katta filmni bot o'zi bo'laklaydi.
 
 ## Serverda doimiy ishlatish (systemd)
 

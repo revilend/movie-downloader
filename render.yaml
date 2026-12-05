@@ -1,0 +1,22 @@
+services:
+  - type: worker
+    name: movie-downloader-bot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    region: frankfurt
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: MAX_UPLOAD_MB
+        value: "50"
+      - key: SPLIT_LARGE_FILES
+        value: "1"
+      - key: MAX_VIDEO_SECONDS
+        value: "3600"
+      - key: MAX_CONCURRENT
+        value: "1"
+      - key: ALLOW_RECORD_FALLBACK
+        value: "1"

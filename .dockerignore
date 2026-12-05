@@ -1,0 +1,12 @@
+.git
+.gitignore
+.venv
+.env
+.env.*
+data
+__pycache__
+*.pyc
+tests/__pycache__
+README.md
+Dockerfile
+render.yaml

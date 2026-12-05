@@ -29,6 +29,16 @@ def _bool(name: str, default: bool) -> bool:
     return raw.lower() in {"1", "true", "yes", "on", "ha", "da"}
 
 
+def _opt_int(name: str) -> int | None:
+    raw = _str(name)
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
 def _ids(name: str) -> tuple[int, ...]:
     raw = _str(name)
     if raw is None:
@@ -56,6 +66,8 @@ class Config:
     record_fallback: bool
     allowed_users: tuple[int, ...]
     ttl_minutes: int
+    split_large_files: bool
+    health_port: int | None
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -75,4 +87,6 @@ class Config:
             record_fallback=_bool("ALLOW_RECORD_FALLBACK", True),
             allowed_users=_ids("ALLOWED_USERS"),
             ttl_minutes=max(5, _int("FILE_TTL_MINUTES", 120)),
+            split_large_files=_bool("SPLIT_LARGE_FILES", True),
+            health_port=_opt_int("PORT"),
         )

@@ -6,7 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bot.ffmpeg import download_stream, ffmpeg_bin, parse_duration, stream_duration
+from bot.ffmpeg import (
+    download_stream,
+    ffmpeg_bin,
+    parse_duration,
+    split_video,
+    stream_duration,
+)
 from bot.utils import UserError, normalize_url, run_cmd, safe_name
 
 
@@ -52,6 +58,62 @@ class FfmpegTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self) -> None:
         self._tmp.cleanup()
+
+    async def _make_clip(
+        self, path: Path, duration: int = 4, gop: int = 10
+    ) -> None:
+        code, _, err = await run_cmd(
+            [
+                ffmpeg_bin(),
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                f"testsrc=size=320x240:rate=25:duration={duration}",
+                "-f",
+                "lavfi",
+                "-i",
+                f"sine=frequency=440:duration={duration}",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-g",
+                str(gop),
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                str(path),
+            ],
+            timeout=180,
+        )
+        self.assertEqual(code, 0, err)
+
+    async def test_split_video(self) -> None:
+        source = self.tmp / "clip.mp4"
+        await self._make_clip(source, duration=6, gop=10)
+        budget = int(source.stat().st_size * 0.55)
+        parts = await split_video(
+            source, self.tmp / "parts", max_bytes=budget
+        )
+        self.assertGreater(len(parts), 1)
+        total = 0.0
+        for part in parts:
+            self.assertLessEqual(part.stat().st_size, budget)
+            seconds = await stream_duration(part) or 0
+            self.assertGreater(seconds, 0.2)
+            total += seconds
+        self.assertAlmostEqual(total, 6.0, delta=1.0)
+
+    async def test_split_video_single_part(self) -> None:
+        source = self.tmp / "small.mp4"
+        await self._make_clip(source, duration=2)
+        parts = await split_video(
+            source, self.tmp / "parts2", max_bytes=source.stat().st_size
+        )
+        self.assertEqual(parts, [source])
 
     async def test_hls_roundtrip(self) -> None:
         source = self.tmp / "src.mp4"

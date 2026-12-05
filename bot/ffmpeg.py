@@ -103,6 +103,135 @@ async def remux_webm(source: Path, out: Path) -> Path | None:
     return out
 
 
+async def _segment(
+    source: Path,
+    out_dir: Path,
+    *,
+    ext: str,
+    seg_format: str,
+    chunk: float,
+    total: float,
+    progress: "Job | None",
+) -> list[Path]:
+    pattern = str(out_dir / f"part-%03d{ext}")
+    cmd = [
+        ffmpeg_bin(),
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "info",
+        "-nostats",
+        "-progress",
+        "pipe:1",
+        "-y",
+        "-i",
+        str(source),
+        "-map",
+        "0",
+        "-c",
+        "copy",
+        "-f",
+        "segment",
+        "-segment_time",
+        f"{chunk:.3f}",
+        "-reset_timestamps",
+        "1",
+        "-segment_format",
+        seg_format,
+        "-segment_start_number",
+        "1",
+    ]
+    if seg_format == "mp4":
+        cmd += ["-segment_format_options", "movflags=+faststart"]
+    cmd.append(pattern)
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+    errors: list[str] = []
+
+    async def read_stdout() -> None:
+        async for raw in proc.stdout:  # type: ignore[union-attr]
+            key, _, value = raw.decode("utf-8", "replace").strip().partition("=")
+            if key not in {"out_time_us", "out_time_ms"} or progress is None:
+                continue
+            try:
+                seconds = max(0.0, int(value) / 1_000_000)
+            except ValueError:
+                continue
+            progress.update(
+                percent=min(99.0, 100.0 * seconds / total) if total else None,
+                detail=f"{human_duration(seconds)} / {human_duration(total)}",
+            )
+
+    async def read_stderr() -> None:
+        async for raw in proc.stderr:  # type: ignore[union-attr]
+            line = raw.decode("utf-8", "replace").rstrip()
+            if line:
+                errors.append(line)
+                del errors[:-4]
+
+    await asyncio.gather(read_stdout(), read_stderr())
+    code = await proc.wait()
+    if code != 0:
+        raise DownloadError(" ".join(errors[-3:]) or f"ffmpeg kod {code}")
+    return sorted(out_dir.glob(f"part-*{ext}"))
+
+
+async def split_video(
+    source: Path,
+    out_dir: Path,
+    *,
+    max_bytes: int,
+    progress: "Job | None" = None,
+) -> list[Path]:
+    """Videoni mustaqil o'ynaydigan bo'laklarga bo'ladi (qayta kodlashsiz)."""
+    size = source.stat().st_size
+    if size <= max_bytes:
+        return [source]
+
+    total = await probe_duration(source) or await stream_duration(source)
+    if not total or total <= 1:
+        raise DownloadError(
+            "Fayl davomiyligini aniqlab bo'lmadi — bo'laklarga bo'lib yuborish imkonsiz."
+        )
+
+    if source.suffix.lower() in {".mp4", ".m4v", ".mov"}:
+        ext, seg_format = ".mp4", "mp4"
+    else:
+        ext, seg_format = source.suffix.lower() or ".webm", "matroska"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    chunk = max(3.0, total * (max_bytes * 0.95) / size)
+    parts: list[Path] = []
+    for _ in range(5):
+        for old in out_dir.glob(f"part-*{ext}"):
+            old.unlink(missing_ok=True)
+        parts = await _segment(
+            source,
+            out_dir,
+            ext=ext,
+            seg_format=seg_format,
+            chunk=chunk,
+            total=total,
+            progress=progress,
+        )
+        if not parts:
+            raise DownloadError("Videoni bo'laklarga bo'lib bo'lmadi.")
+        biggest = max(item.stat().st_size for item in parts)
+        if biggest <= max_bytes:
+            return parts
+        chunk = max(3.0, chunk * (max_bytes / biggest) * 0.9)
+        log.info("bo'lak limitdan katta (%s), qayta urinish", human_duration(chunk))
+    raise DownloadError(
+        "Videoni limitga sig'adigan bo'laklarga bo'lib bo'lmadi: faylda juda kam "
+        "keyframe bor. Bot uni qayta kodlamaydi."
+    )
+
+
 async def _run_ffmpeg(
     source: str,
     out: Path,

@@ -20,6 +20,8 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import FSInputFile, LinkPreviewOptions, Message
 
 from .config import Config
+from .ffmpeg import probe_duration, split_video
+from .health import start_health_server
 from .pipeline import fetch
 from .progress import Job
 from .utils import (
@@ -130,41 +132,94 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
 
                 size = result.path.stat().st_size
                 limit = cfg.max_upload_mb * 1024 * 1024
-                if size > limit:
+                title = safe_name(result.title, fallback="video")
+
+                async def send_file(
+                    path: Path, caption: str, seconds: float | None
+                ) -> None:
+                    suffix = path.suffix.lower() or ".mp4"
+                    if suffix == ".mp4":
+                        try:
+                            await message.answer_video(
+                                FSInputFile(path, filename=f"{title}{suffix}"),
+                                caption=caption,
+                                duration=int(seconds or 0) or None,
+                                supports_streaming=True,
+                            )
+                            return
+                        except TelegramBadRequest as exc:
+                            log.warning("video sifatida yuborilmadi: %s", exc)
+                    await message.answer_document(
+                        FSInputFile(path, filename=f"{title}{suffix}"),
+                        caption=caption,
+                    )
+
+                if size <= limit:
+                    await safe_edit(status, "📤 Telegramga yuborilyapti…")
+                    caption = (
+                        f"🎬 {html.escape(title)}\n"
+                        f"⏱ {human_duration(result.duration)} · "
+                        f"{human_size(size)} · {result.method}"
+                    )
+                    await send_file(result.path, caption, result.duration)
+                    await safe_edit(status, "✅ Tayyor — video yuborildi.")
+                    return
+
+                if not cfg.split_large_files:
                     await safe_edit(
                         status,
                         "⚠️ Fayl juda katta: "
                         f"<code>{human_size(size)}</code>, limit "
                         f"<code>{human_size(limit)}</code>.\n\n"
-                        "Kattaroq fayl uchun lokal Bot API server kerak "
-                        "(README → «Katta fayllar»).",
+                        "`SPLIT_LARGE_FILES=1` qilib qayta yoqing yoki lokal "
+                        "Bot API server ishlatib, `MAX_UPLOAD_MB` ni oshiring.",
                     )
                     return
 
-                await safe_edit(status, "📤 Telegramga yuborilyapti…")
-                title = safe_name(result.title, fallback="video")
-                caption = (
-                    f"🎬 {html.escape(title)}\n"
-                    f"⏱ {human_duration(result.duration)} · "
-                    f"{human_size(size)} · {result.method}"
+                target = int(limit * 0.95)
+                await safe_edit(
+                    status,
+                    "✂️ Fayl "
+                    f"<code>{human_size(size)}</code> — Telegram limiti "
+                    f"<code>{human_size(limit)}</code>. "
+                    f"Har biri ~<code>{human_size(target)}</code> bo'lgan "
+                    "bo'laklarga bo'linadi…",
                 )
-                suffix = result.path.suffix.lower() or ".mp4"
-                file = FSInputFile(result.path, filename=f"{title}{suffix}")
-                sent = False
-                if suffix == ".mp4":
-                    try:
-                        await message.answer_video(
-                            file,
-                            caption=caption,
-                            duration=int(result.duration or 0) or None,
-                            supports_streaming=True,
-                        )
-                        sent = True
-                    except TelegramBadRequest as exc:
-                        log.warning("video sifatida yuborilmadi: %s", exc)
-                if not sent:
-                    await message.answer_document(file, caption=caption)
-                await safe_edit(status, "✅ Tayyor — video yuborildi.")
+                try:
+                    parts = await split_video(
+                        result.path, work_dir / "parts", max_bytes=target, progress=job
+                    )
+                except DownloadError as exc:
+                    await safe_edit(
+                        status,
+                        "❌ Bo'laklarga bo'lib bo'lmadi.\n\n"
+                        f"<code>{html.escape(str(exc))}</code>",
+                    )
+                    return
+
+                total_parts = len(parts)
+                for index, part in enumerate(parts, start=1):
+                    if job.cancelled:
+                        raise Cancelled()
+                    part_size = part.stat().st_size
+                    part_seconds = await probe_duration(part)
+                    await safe_edit(
+                        status,
+                        f"📤 Yuborilyapti: {index}/{total_parts} "
+                        f"(<code>{human_size(part_size)}</code>)…",
+                    )
+                    caption = (
+                        f"🎬 {html.escape(title)} — {index}/{total_parts}\n"
+                        f"⏱ {human_duration(part_seconds)} · "
+                        f"{human_size(part_size)} · {result.method}"
+                    )
+                    await send_file(part, caption, part_seconds)
+                    await asyncio.sleep(0.6)
+                await safe_edit(
+                    status,
+                    f"✅ Tayyor — {total_parts} bo'lak yuborildi. "
+                    "Ularni istalgan pleyerda ketma-ket ko'rish mumkin.",
+                )
         except Cancelled:
             await safe_edit(status, "🚫 Bekor qilindi.")
         except UserError as exc:
@@ -264,6 +319,8 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = build_dispatcher(cfg)
+    if cfg.health_port:
+        start_health_server(cfg.health_port)
     try:
         me = await bot.get_me()
         log.info("Bot ishga tushdi: @%s", me.username)
