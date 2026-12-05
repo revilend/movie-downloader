@@ -7,6 +7,14 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# libatomic1 kerak: Playwright ichidagi node drayveri usiz ishga tushmaydi
+# (xato: error while loading shared libraries: libatomic.so.1)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libatomic1 \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt ./
 RUN pip install -r requirements.txt \
     && python -m playwright install --with-deps chromium \
