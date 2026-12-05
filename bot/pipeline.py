@@ -59,7 +59,15 @@ async def fetch(
 
     # 2) sahifadagi oqimni ushlab, ffmpeg bilan yuklash
     job.update(stage="2/3 · Sahifa ochilmoqda…", percent=None, detail="")
-    sniffed = await sniff(url, cfg.sniff_seconds, job)
+    try:
+        sniffed = await sniff(url, cfg.sniff_seconds, job)
+    except (DownloadError, UserError, Cancelled):
+        raise
+    except Exception as exc:
+        log.exception("sniff kutilmagan xato")
+        raise DownloadError(
+            f"Sahifani tekshirib bo'lmadi ({type(exc).__name__}): {exc}"
+        ) from exc
     check()
     title = sniffed.title.strip() or "video"
     sources = rank_sources(sniffed)

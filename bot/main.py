@@ -28,6 +28,7 @@ from .utils import (
     Cancelled,
     DownloadError,
     UserError,
+    extract_url,
     human_duration,
     human_size,
     normalize_url,
@@ -236,9 +237,14 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
                 f"❌ Vaqt tugadi ({minutes} daqiqa). "
                 "`JOB_TIMEOUT_MINUTES` ni oshirib qayta urinib ko'ring.",
             )
-        except Exception:
+        except Exception as exc:
             log.exception("kutilmagan xato")
-            await safe_edit(status, "❌ Kutilmagan xato. Qayta urinib ko'ring.")
+            reason = f"{type(exc).__name__}: {exc}".strip()[:300]
+            await safe_edit(
+                status,
+                "❌ Kutilmagan xato. Qayta urinib ko'ring.\n\n"
+                f"<code>{html.escape(reason)}</code>",
+            )
         finally:
             stop.set()
             with contextlib.suppress(Exception):
@@ -298,11 +304,11 @@ def build_dispatcher(cfg: Config) -> Dispatcher:
         if len(parts) < 2 or not parts[1].strip():
             await message.answer("Ishlatish: <code>/dl https://sayt/video</code>")
             return
-        await handle_link(message, parts[1])
+        await handle_link(message, extract_url(parts[1]))
 
     @dp.message(F.text & ~F.text.startswith("/"))
     async def on_text(message: Message) -> None:
-        await handle_link(message, message.text or "")
+        await handle_link(message, extract_url(message.text or ""))
 
     return dp
 

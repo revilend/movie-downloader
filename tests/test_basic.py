@@ -13,7 +13,7 @@ from bot.ffmpeg import (
     split_video,
     stream_duration,
 )
-from bot.utils import UserError, normalize_url, run_cmd, safe_name
+from bot.utils import UserError, extract_url, normalize_url, run_cmd, safe_name
 
 
 class UtilsTest(unittest.TestCase):
@@ -38,6 +38,33 @@ class UtilsTest(unittest.TestCase):
     def test_rejects_space(self) -> None:
         with self.assertRaises(UserError):
             normalize_url("https://example.com/a b")
+
+    def test_extract_url_from_forwarded_text(self) -> None:
+        text = (
+            "www.bilibili.tv\nThe Promise (2016) English Full Movie HD | "
+            "bilibili\nhttps://www.bilibili.tv/en/video/2048439"
+        )
+        self.assertEqual(
+            extract_url(text), "https://www.bilibili.tv/en/video/2048439"
+        )
+
+    def test_extract_url_strips_punctuation(self) -> None:
+        self.assertEqual(
+            extract_url("Mana: https://share.google/abc123)."),
+            "https://share.google/abc123",
+        )
+
+    def test_extract_url_schemeless_token(self) -> None:
+        self.assertEqual(
+            extract_url("shu yerdan www.bilibili.tv/en/video/9"),
+            "www.bilibili.tv/en/video/9",
+        )
+
+    def test_extract_url_ignores_invisible_chars(self) -> None:
+        self.assertEqual(
+            normalize_url(extract_url("https://example.com/v\u200b\ufeff")),
+            "https://example.com/v",
+        )
 
     def test_safe_name(self) -> None:
         self.assertEqual(safe_name('a/b:c*"d?'), "a b c d")

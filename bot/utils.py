@@ -23,10 +23,35 @@ class Cancelled(Exception):
 
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _BAD_CHARS = re.compile(r'[\\/:*?"<>|\r\n\t\x00-\x1f]+')
+# ko'rinmas belgilar: zero-width space, BOM, soft hyphen
+_INVISIBLE_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+_DOMAIN_RE = re.compile(
+    r"^(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:[/?#]\S*)?$",
+    re.IGNORECASE,
+)
+_TRAILING = ".,;:!?'\")]}>»”’"
+
+
+def extract_url(text: str) -> str:
+    """Xabar matnidan havolani ajratib oladi.
+
+    Forward qilingan xabarlarda havola bilan birga sarlavha/izoh matni ham
+    keladi — shu holatda butun matnni havola deb hisoblash xato beradi.
+    """
+    raw = _INVISIBLE_RE.sub("", text or "").strip()
+    match = _URL_IN_TEXT_RE.search(raw)
+    if match:
+        return match.group(0).rstrip(_TRAILING)
+    for token in raw.split():
+        candidate = token.rstrip(_TRAILING)
+        if _DOMAIN_RE.match(candidate):
+            return candidate
+    return raw
 
 
 def normalize_url(text: str) -> str:
-    raw = (text or "").strip()
+    raw = _INVISIBLE_RE.sub("", (text or "")).strip()
     if not raw:
         raise UserError("Havola bo'sh.")
     if len(raw) > 2048:

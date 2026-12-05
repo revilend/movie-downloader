@@ -201,9 +201,16 @@ async def sniff(url: str, timeout_s: int, job=None) -> SniffResult:
             page.on("request", on_request)
             page.on("response", on_response)
 
-            await page.goto(
-                url, wait_until="domcontentloaded", timeout=int(timeout_s * 1000)
-            )
+            try:
+                await page.goto(
+                    url,
+                    wait_until="domcontentloaded",
+                    timeout=int(timeout_s * 1000),
+                )
+            except Exception as exc:
+                raise DownloadError(
+                    f"Sahifa ochilmadi ({type(exc).__name__}): {exc}"
+                ) from exc
             with contextlib.suppress(Exception):
                 await page.evaluate(PLAY_JS)
 
